@@ -15,7 +15,7 @@
  *   - Feature / medium change → minor (Y):   1.0.10 → 1.1.0
  *   - Breaking change         → major (XX):  1.9.0 → 2.0.0
  * ───────────────────────────────────────────────────────────────────────── */
-#define FINDER_PLUGIN_VERSION "1.4.0"
+#define FINDER_PLUGIN_VERSION "1.4.1"
 
 #import <Cocoa/Cocoa.h>
 #include <string.h>
@@ -208,7 +208,16 @@ static NSMenuItem *FindMenuItemWithTag(NSMenu *menu, NSInteger tag) {
     }
 }
 
+// A quit can be CANCELLED on host 1.1.5+ (NPPN_CANCELSHUTDOWN), so
+// BEFORESHUTDOWN only saves preferences (idempotent, harmless); the panel
+// unregister waits for NPPN_SHUTDOWN, which is final on every host —
+// otherwise a cancelled quit left the panel dead for the session
+// (ensurePanelCreated early-returns while _panelHandle is 0).
 - (void)handleBeforeShutdown {
+    [[FinderPreferences shared] save];
+}
+
+- (void)handleShutdown {
     if (_panelHandle) {
         nppData._sendMessage(nppData._nppHandle, NPPM_DMM_UNREGISTERPANEL, _panelHandle, 0);
         _panelHandle = 0;
@@ -319,6 +328,9 @@ NPP_EXPORT void beNotified(struct SCNotification *notifyCode) {
             break;
         case NPPN_BEFORESHUTDOWN:
             [[FinderPluginController shared] handleBeforeShutdown];
+            break;
+        case NPPN_SHUTDOWN:
+            [[FinderPluginController shared] handleShutdown];
             break;
         default:
             break;
